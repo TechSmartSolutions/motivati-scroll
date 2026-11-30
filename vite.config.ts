@@ -17,8 +17,8 @@ export default defineConfig(() => {
           name: 'Motivati-scroll',
           short_name: 'Motivate',
           description: 'Only the videos that get you moving, plus a nudge out of your comfort zone.',
-          theme_color: '#0b0b10',
-          background_color: '#0b0b10',
+          theme_color: '#101344',
+          background_color: '#101344',
           display: 'standalone',
           orientation: 'portrait',
           start_url: base,
@@ -30,7 +30,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,json,webmanifest}'],
+          globPatterns: ['**/*.{js,css,html,svg,png,json,webmanifest,woff2}'],
           // Never answer API or media requests with the cached app shell.
           navigateFallbackDenylist: [/^\/api\//, /^\/media\//],
         },
