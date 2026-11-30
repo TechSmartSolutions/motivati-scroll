@@ -221,11 +221,11 @@ export async function downloaderVersion(): Promise<string | null> {
   return (await jsonOrThrow<{ version: string | null }>(await fetch('/api/downloader', { cache: 'no-store' }), 'Version check failed')).version;
 }
 
-/**
- * What the feed may show: files with no goal yet, or filed under at least one active goal.
- * With `onlyGoal`, just the files filed under that one goal (files with no goal are hidden).
- */
+export const UNTAGGED_FEED = ':untagged';
+
+/** Filter the feed to untagged files, one goal, or all active goals plus untagged files. */
 export function feedVisible(items: MediaItem[], goals: { id: string; active: boolean }[], onlyGoal?: string | null): MediaItem[] {
+  if (onlyGoal === UNTAGGED_FEED) return items.filter((v) => !v.tags?.length);
   if (onlyGoal) return items.filter((v) => v.tags?.includes(onlyGoal));
   const active = new Set(goals.filter((g) => g.active).map((g) => g.id));
   return items.filter((v) => !v.tags?.length || v.tags.some((t) => active.has(t)));

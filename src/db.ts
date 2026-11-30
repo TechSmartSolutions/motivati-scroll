@@ -11,7 +11,7 @@ export interface Settings {
   muted: boolean;
   /** move to the next item automatically when a video ends */
   autoAdvance: boolean;
-  /** Narrow the feed to this one goal (an active goal's id), or null for all active goals. Per device. */
+  /** Per-device feed filter: a goal ID, the untagged filter, or null for all active goals. */
   feedGoal: string | null;
 }
 

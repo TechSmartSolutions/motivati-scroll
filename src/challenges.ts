@@ -1,4 +1,5 @@
 import builtin from './prompts.json';
+import { ShuffleBag } from './shuffle';
 
 export interface Prompt {
   id: string;
@@ -61,4 +62,28 @@ export function pickPrompt(
     return choices[Math.floor(rand() * choices.length)];
   }
   return undefined;
+}
+
+/**
+ * Serves cards from a shuffle bag per level, so every card at a level comes up once before any repeats.
+ * The bag follows the pool as it changes (cards added, removed or filtered), without starting over.
+ */
+export class PromptDeck {
+  private bags = new Map<number, ShuffleBag<string>>();
+
+  constructor(private rand: () => number = Math.random) {}
+
+  pick(all: Prompt[], level: number, excludeId?: string): Prompt | undefined {
+    for (const lv of [level, level - 1, level + 1, level - 2, level + 2]) {
+      const pool = all.filter((p) => p.level === lv);
+      if (!pool.length) continue;
+      let bag = this.bags.get(lv);
+      if (!bag) this.bags.set(lv, (bag = new ShuffleBag<string>([], this.rand)));
+      bag.setItems(pool.map((p) => p.id));
+      let id = bag.next();
+      if (id === excludeId && pool.length > 1) id = bag.next();
+      return pool.find((p) => p.id === id) ?? pool[0];
+    }
+    return undefined;
+  }
 }

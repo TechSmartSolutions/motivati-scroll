@@ -1,7 +1,7 @@
 import { h } from './dom';
 import { ShuffleBag } from './shuffle';
 import * as db from './db';
-import { deleteMedia, feedVisible, listMedia, setFavorite, setTags, videoLabel, type MediaItem } from './library';
+import { deleteMedia, feedVisible, listMedia, setFavorite, setTags, UNTAGGED_FEED, videoLabel, type MediaItem } from './library';
 import { LEVEL_HINTS, LEVEL_NAMES } from './progress';
 import type { Goal, Prompt } from './challenges';
 
@@ -20,7 +20,7 @@ export interface FeedDeps {
   autoAdvance(): boolean;
   openMenu(): void;
   goals(): Goal[];
-  /** The one goal the feed is narrowed to on this device, or null for all active goals. */
+  /** The saved feed filter on this device, or null for all active goals. */
   feedGoal(): string | null;
   setFeedGoal(id: string | null): Promise<void>;
 }
@@ -53,8 +53,7 @@ export class Feed {
   private bag = new ShuffleBag<string>([], Math.random, (id) => (this.items.get(id)?.favorite ? FAVORITE_WEIGHT : 1));
   private favBtn = h('button', { class: 'fab fav', hidden: true, onclick: () => void this.toggleFavorite() });
   private delBtn = h('button', { class: 'fab del', hidden: true, 'aria-label': 'Delete this from your library', onclick: () => void this.deleteCurrent() }, '🗑');
-  /** Shown over a video that has no goal yet, so it can be filed without opening the menu. */
-  private tagPick = h('select', { class: 'tag-pick', hidden: true, 'aria-label': 'File this under a goal', onchange: () => void this.pickGoal() });
+  private tagPick = h('select', { class: 'tag-pick', hidden: true, 'aria-label': 'Edit goals for this item', onchange: () => void this.pickGoal() });
   /** Shows which goal the feed is narrowed to and opens the picker. */
   private goalPill = h('button', { class: 'goal-pill', hidden: true, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => this.toggleGoalMenu() });
   private goalMenu = h('div', { class: 'goal-menu', role: 'listbox', hidden: true });
@@ -129,14 +128,19 @@ export class Feed {
 
   private updateTagPick(item: MediaItem | undefined): void {
     const goals = this.deps.goals();
-    const show = !!item && !item.tags?.length && goals.length > 0;
-    this.tagPick.hidden = !show;
-    if (!show) return;
-    const opt = (value: string, label: string) => h('option', { value }, label);
+    this.tagPick.hidden = !item || !goals.length;
+    if (!item || !goals.length) return;
+    const tags = new Set(item.tags);
+    const current = goals.filter((g) => tags.has(g.id));
+    const label = current.length > 1 ? `Goals (${current.length})` : current[0]?.text ?? 'File under a goal…';
+    const option = (g: Goal) => {
+      const action = tags.has(g.id) ? 'Remove' : 'Add';
+      return h('option', { value: g.id }, `${action} ${g.text}${g.active ? '' : ' (parked)'}`);
+    };
     this.tagPick.replaceChildren(
-      opt('', 'File under a goal…'),
-      ...goals.filter((g) => g.active).map((g) => opt(g.id, g.text)),
-      ...goals.filter((g) => !g.active).map((g) => opt(g.id, `${g.text} (parked)`)),
+      h('option', { value: '', disabled: true }, label),
+      ...goals.filter((g) => g.active).map(option),
+      ...goals.filter((g) => !g.active).map(option),
     );
     this.tagPick.value = '';
   }
@@ -148,13 +152,16 @@ export class Feed {
     if (!item || !goal) return;
     this.tagPick.disabled = true;
     try {
-      item.tags = await setTags(item.id, [goal]);
+      const tags = item.tags ?? [];
+      item.tags = await setTags(item.id, tags.includes(goal) ? tags.filter((tag) => tag !== goal) : [...tags, goal]);
+      await this.refresh();
     } catch (e) {
       console.error(e);
       alert(`Could not save the goal: ${(e as Error).message}`);
     }
     this.tagPick.disabled = false;
-    this.updateTagPick(item);
+    const currentId = this.slides[this.active]?.item?.id;
+    this.updateTagPick(currentId ? this.items.get(currentId) : undefined);
   }
 
   private async toggleFavorite(): Promise<void> {
@@ -223,6 +230,10 @@ export class Feed {
     this.ids = ids;
     this.bag.setItems(ids);
     this.teardown();
+    if (!ids.length && this.currentGoal() === UNTAGGED_FEED) {
+      this.showMessage('No untagged files', 'Every file in your library has a goal, or your library is empty.', 'Show all active goals', () => void this.chooseGoal(null));
+      return;
+    }
     if (!ids.length && this.everything.size) {
       const goal = this.currentGoal();
       const name = goal ? this.deps.goals().find((g) => g.id === goal)?.text : undefined;
@@ -522,20 +533,21 @@ export class Feed {
     return !v || feedVisible([v], this.deps.goals()).length > 0;
   };
 
-  /** The picked goal, or null when none is picked or it has been parked or removed since. */
+  /** The selected filter, falling back to all active goals if the selected goal is unavailable. */
   private currentGoal(): string | null {
     const id = this.deps.feedGoal();
+    if (id === UNTAGGED_FEED) return id;
     return id && this.deps.goals().some((g) => g.id === id && g.active) ? id : null;
   }
 
   private updateGoalPill(): void {
+    this.goalPill.hidden = false;
     const active = this.deps.goals().filter((g) => g.active);
-    this.goalPill.hidden = active.length === 0;
     const goal = this.currentGoal();
     if (this.deps.feedGoal() && !goal) void this.deps.setFeedGoal(null); // that goal is no longer active: forget it
-    this.goalPill.textContent = `${goal ? active.find((g) => g.id === goal)?.text : 'All active goals'} ▾`;
+    const label = goal === UNTAGGED_FEED ? 'Untagged' : active.find((g) => g.id === goal)?.text ?? 'All active goals';
+    this.goalPill.textContent = `${label} ▾`;
     this.goalPill.classList.toggle('narrowed', !!goal);
-    if (!active.length) this.closeGoalMenu();
   }
 
   private closeGoalMenu(): void {
@@ -566,6 +578,7 @@ export class Feed {
       }, h('span', {}, label), h('span', { class: 'count' }, String(count)));
     this.goalMenu.replaceChildren(
       option(null, 'All active goals', feedVisible(all, this.deps.goals()).length),
+      option(UNTAGGED_FEED, 'Untagged', feedVisible(all, this.deps.goals(), UNTAGGED_FEED).length),
       ...goals.map((g) => option(g.id, g.text, feedVisible(all, this.deps.goals(), g.id).length)),
     );
     this.goalMenu.hidden = false;

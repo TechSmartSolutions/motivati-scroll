@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feedVisible, type MediaItem } from './library';
+import { feedVisible, UNTAGGED_FEED, type MediaItem } from './library';
 
 const v = (id: string, tags?: string[]): MediaItem => ({ id, name: id, kind: 'video', size: 1, addedAt: 0, url: '', tags });
 const goals = [{ id: 'a', active: true }, { id: 'b', active: false }];
@@ -12,6 +12,14 @@ describe('feedVisible', () => {
 
   it('hides a video whose only goal no longer exists', () => {
     expect(feedVisible([v('gone', ['zzz'])], goals)).toEqual([]);
+  });
+
+  it('shows only untagged files and removes a file once it is filed under any goal', () => {
+    const item = v('new');
+    const items = [item, v('empty', []), v('active', ['a']), v('parked', ['b'])];
+    expect(feedVisible(items, goals, UNTAGGED_FEED).map((x) => x.id)).toEqual(['new', 'empty']);
+    item.tags = ['b'];
+    expect(feedVisible(items, goals, UNTAGGED_FEED).map((x) => x.id)).toEqual(['empty']);
   });
 });
 

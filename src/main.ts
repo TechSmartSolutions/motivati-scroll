@@ -4,7 +4,7 @@ import * as db from './db';
 import { Feed } from './feed';
 import { Panel } from './panel';
 import { getGoals, listAcceptedChallenges, saveGoals } from './library';
-import { availablePrompts, builtinPrompts, pickGoal, pickPrompt, withGoal, type GoalSet, type Prompt } from './challenges';
+import { availablePrompts, builtinPrompts, pickGoal, PromptDeck, withGoal, type GoalSet, type Prompt } from './challenges';
 import { recordDone, resetToday, rollDay, stepLevel, type Progress } from './progress';
 import { addItem, counts, hasItem, markDone, markDoneForPrompt, removeItem, rollover, type TodayList } from './today';
 
@@ -61,6 +61,7 @@ async function boot(): Promise<void> {
     feed.refreshToday();
   };
 
+  const promptDeck = new PromptDeck();
   const feed: Feed = new Feed({
     interval: () => settings.interval,
     muted: () => muted,
@@ -69,7 +70,7 @@ async function boot(): Promise<void> {
       feed.applyMute();
     },
     nextPrompt: (excludeId, ok) => {
-      const p = pickPrompt(ok ? allPrompts().filter(ok) : allPrompts(), todays().level, excludeId);
+      const p = promptDeck.pick(ok ? allPrompts().filter(ok) : allPrompts(), todays().level, excludeId);
       return p && withGoal(p, pickGoal(goalSet) ?? '');
     },
     currentLevel: () => todays().level,

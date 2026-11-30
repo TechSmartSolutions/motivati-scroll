@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from 'vitest';
-import { availablePrompts, pickGoal, pickPrompt, usesGoal, withGoal } from './challenges';
+import { availablePrompts, pickGoal, pickPrompt, PromptDeck, usesGoal, withGoal } from './challenges';
 
 describe('pickPrompt', () => {
   const deck = [1, 2, 3, 4].flatMap((level) => [`a${level}`, `b${level}`].map((id) => ({ id, level, text: `card ${id}` })));
@@ -55,5 +55,15 @@ describe('pickGoal', () => {
 
   it('falls back to any goal when none is active, so cards never go blank', () => {
     expect(pickGoal({ goals: [g('a', 'Get fit', false)] })).toBe('Get fit');
+  });
+});
+describe('PromptDeck', () => {
+  it('serves every card at a level once before repeating', () => {
+    const cards = ['a', 'b', 'c', 'd'].map((id) => ({ id, level: 1, text: id }));
+    const d = new PromptDeck();
+    for (let round = 0; round < 5; round++) {
+      const seen = Array.from({ length: 4 }, () => d.pick(cards, 1)!.id);
+      expect(new Set(seen).size).toBe(4);
+    }
   });
 });
